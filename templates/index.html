@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>US Treasury Curve, Real Yields &amp; Credit Stress Monitor</title>
+        <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
+    </head>
+    <body>
+        <div class="container">
+            <header>
+                <div>
+                    <h1>U.S. Treasury Curve, Real Yields &amp; Credit Stress Monitor</h1>
+                    <p class="subtitle">
+                        As of <strong id="as-of-date">Loading...</strong> &bull;
+                        Gateway Trace: <code id="trace-id">Direct / Local</code>
+                    </p>
+                </div>
+                <div class="toolbar">
+                    <button id="refresh-btn" class="btn" type="button">Refresh Live Feeds</button>
+                    <a id="csv-btn" class="btn btn-primary" href="/api/macro/export.csv">Download Institutional CSV</a>
+                </div>
+            </header>
+
+            <!-- Row 1: Core Curve & Policy Signals -->
+            <div class="grid-4">
+                <div class="card">
+                    <div class="metric-label">10Y &ndash; 2Y Curve Spread</div>
+                    <div class="metric-val" id="s-10y2y">--</div>
+                    <div class="metric-sub" id="s-10y2y-pct">10Y Percentile: --</div>
+                </div>
+                <div class="card">
+                    <div class="metric-label">10Y &ndash; 3M Recession Spread</div>
+                    <div class="metric-val" id="s-10y3m">--</div>
+                    <div class="metric-sub" id="s-5s30s">5s30s Steepness: --</div>
+                </div>
+                <div class="card">
+                    <div class="metric-label">Fed Policy Pricing Gap (2Y &minus; EFFR)</div>
+                    <div class="metric-val" id="s-fed-gap">--</div>
+                    <div class="metric-sub" id="s-fed-signal">--</div>
+                </div>
+                <div class="card">
+                    <div class="metric-label">U.S. National Debt Avg Rate</div>
+                    <div class="metric-val" id="s-debt-rate">--</div>
+                    <div class="metric-sub" id="s-debt-gap">Refinancing Gap vs 10Y: --</div>
+                </div>
+            </div>
+
+            <!-- Row 2: Breakeven Inflation, TIPS, Corporate Credit & Mortgage Spreads -->
+            <div class="grid-4">
+                <div class="card">
+                    <div class="metric-label">10Y Breakeven Inflation</div>
+                    <div class="metric-val" id="s-be10">--</div>
+                    <div class="metric-sub" id="s-tips10">10Y TIPS Real Yield: -- | 5Y BE: --</div>
+                </div>
+                <div class="card">
+                    <div class="metric-label">High-Yield Corporate OAS</div>
+                    <div class="metric-val" id="s-hy">--</div>
+                    <div class="metric-sub" id="s-ig">Investment Grade OAS: --</div>
+                </div>
+                <div class="card">
+                    <div class="metric-label">30Y Fixed Mortgage Rate</div>
+                    <div class="metric-val" id="s-mtg">--</div>
+                    <div class="metric-sub" id="s-mtg-spread">MBS Spread vs 10Y: --</div>
+                </div>
+                <div class="card">
+                    <div class="metric-label">Overnight Funding (SOFR / EFFR)</div>
+                    <div class="metric-val" id="s-sofr">--</div>
+                    <div class="metric-sub" id="s-effr">Effective Fed Funds: --</div>
+                </div>
+            </div>
+
+            <!-- Row 3: Yield Curve Chart + COBOL COMP-3 DV01 Stress Simulator -->
+            <div class="grid-2">
+                <div class="card">
+                    <h2>U.S. Treasury Par Yield Curve (Today vs. 1M Ago vs. 1Y Ago)</h2>
+                    <div class="chart-wrap">
+                        <canvas id="yieldCurveChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
+                        <h2 style="margin:0;">COBOL COMP-3 Duration &amp; DV01 Stress Simulator</h2>
+                        <span class="badge" id="risk-engine-badge">COMP-3 Engine</span>
+                    </div>
+
+                    <div class="presets">
+                        <button type="button" class="preset-btn" data-shock="300">2022 Hiking (+300 bps)</button>
+                        <button type="button" class="preset-btn" data-shock="-100">2020 COVID Rally (-100 bps)</button>
+                        <button type="button" class="preset-btn" data-shock="200">1994 Bond Shock (+200 bps)</button>
+                        <button type="button" class="preset-btn" data-shock="-50">Bull Steepener (-50 bps)</button>
+                    </div>
+
+                    <form id="risk-form">
+                        <div class="form-grid">
+                            <div>
+                                <label for="parValue">Par Value ($)</label>
+                                <input id="parValue" type="number" step="any" min="1" value="1000000" required />
+                            </div>
+                            <div>
+                                <label for="couponPct">Coupon (%)</label>
+                                <input id="couponPct" type="number" step="any" min="0" value="4.50" required />
+                            </div>
+                            <div>
+                                <label for="maturityYears">Maturity (Yrs)</label>
+                                <input id="maturityYears" type="number" step="1" min="1" max="100" value="10" required />
+                            </div>
+                            <div>
+                                <label for="baseYieldPct">Base Yield (%)</label>
+                                <input id="baseYieldPct" type="number" step="any" min="0" value="4.44" required />
+                            </div>
+                            <div>
+                                <label for="shockBps">Shock (bps)</label>
+                                <input id="shockBps" type="number" step="any" value="300" required />
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width: 100%; margin-bottom: 0.85rem;">
+                        Run Fixed-Point Shock Simulation
+                        </button>
+                    </form>
+
+                    <table class="risk-table">
+                        <tr><td>Base Dirty/Clean Price</td><td id="r-base">--</td></tr>
+                        <tr><td>Post-Shock Price</td><td id="r-shock">--</td></tr>
+                        <tr><td>Exact Shock P&amp;L ($) / (%)</td><td id="r-pnl">--</td></tr>
+                        <tr><td>Macaulay / Modified Duration</td><td id="r-dur">--</td></tr>
+                        <tr><td>Convexity</td><td id="r-conv">--</td></tr>
+                        <tr><td>DV01 ($ per +1 bp)</td><td id="r-dv01">--</td></tr>
+                    </table>
+                </div>
+            </div>
+
+        <footer>
+            Data sourced from U.S. Department of the Treasury Fiscal Data API &amp; Federal Reserve Bank of St. Louis (FRED&reg;).
+            Provided for educational and informational purposes only; not investment advice.
+        </footer>
+    </div>
+
+    <script>
+        const USE_GATEWAY = window.location.hostname.includes("onrender.com");
+        const GATEWAY_BASE = "https://apigee-style-gateway.onrender.com";
+        const GATEWAY_KEY = "dev-key-123";
+
+        let curveChart = null;
+
+        function fmtBps(v) {
+            if (v === null || v === undefined) return "--";
+            return `${v >= 0 ? "+" : ""}${v} bps`;
+        }
+        function fmtPct(v) {
+            if (v === null || v === undefined) return "--";
+            return `${Number(v).toFixed(2)}%`;
+        }
+        function fmtUsd(v) {
+            return Number(v || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
+        }
+
+        async function apiFetch(localPath, gatewayPath, options = {}) {
+            if (USE_GATEWAY) {
+                const res = await fetch(`${GATEWAY_BASE}${gatewayPath}`, {
+                    ...options,
+                    headers: {
+                        "Content-Type": "application/json",
+                        "x-api-key": GATEWAY_KEY,
+                        ...(options.headers || {}),
+                    },
+                });
+                const env = await res.json();
+                if (!res.ok) throw new Error(env?.fault?.faultstring || env?.data?.error || `HTTP ${res.status}`);
+                if (env?.meta?.correlationId) {
+                    document.getElementById("trace-id").textContent = env.meta.correlationId;
+                }
+                return env.data;
+            } else {
+                const res = await fetch(localPath, {
+                    ...options,
+                    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+                return data;
+            }
+        }
+
+        function renderRisk(risk) {
+            if (!risk) return;
+            document.getElementById("risk-engine-badge").textContent = risk.engine;
+            document.getElementById("r-base").textContent = fmtUsd(risk.basePrice);
+            document.getElementById("r-shock").textContent = fmtUsd(risk.shockedPrice);
+            const pnlEl = document.getElementById("r-pnl");
+            pnlEl.textContent = `${risk.exactPnl >= 0 ? "+" : ""}${fmtUsd(risk.exactPnl)} (${risk.pnlPct >= 0 ? "+" : ""}${risk.pnlPct}%)`;
+            pnlEl.style.color = risk.exactPnl >= 0 ? "var(--green)" : "var(--red)";
+            document.getElementById("r-dur").textContent = `${risk.macaulayDuration} yrs / ${risk.modifiedDuration}`;
+            document.getElementById("r-conv").textContent = risk.convexity;
+            document.getElementById("r-dv01").textContent = fmtUsd(risk.dv01);
+        }
+
+        function renderCurveChart(curve) {
+            const ctx = document.getElementById("yieldCurveChart").getContext("2d");
+            if (curveChart) curveChart.destroy();
+            curveChart = new Chart(ctx, {
+                type: "line",
+                data: {
+                    labels: curve.labels,
+                    datasets: [
+                        {
+                            label: "Today",
+                            data: curve.today,
+                            borderColor: "#38bdf8",
+                            backgroundColor: "rgba(56, 189, 248, 0.15)",
+                            borderWidth: 2.5,
+                            tension: 0.25,
+                        },
+                        {
+                            label: "1 Month Ago",
+                            data: curve.oneMonthAgo,
+                            borderColor: "#fbbf24",
+                            borderDash: new Array(6, 4),
+                            borderWidth: 2,
+                            tension: 0.25,
+                        },
+                        {
+                            label: "1 Year Ago",
+                            data: curve.oneYearAgo,
+                            borderColor: "#94a3b8",
+                            borderDash: new Array(2, 4),
+                            borderWidth: 1.8,
+                            tension: 0.25,
+                        },
+                    ],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: "#e5e7eb" } } },
+                    scales: {
+                        x: { ticks: { color: "#9ca3af" }, grid: { color: "#1f2937" } },
+                        y: {
+                            ticks: { color: "#9ca3af", callback: (v) => v + "%" },
+                            grid: { color: "#1f2937" },
+                        },
+                    },
+                },
+            });
+        }
+
+        async function loadDashboard(forceRefresh = false) {
+            try {
+                const query = forceRefresh ? "?refresh=true" : "";
+                const data = await apiFetch(`/api/macro/summary${query}`, `/v1/macro/summary${query}`);
+                const snap = data.snapshot;
+                const s = snap.spreads;
+                const debt = snap.treasuryDebt || {};
+
+                document.getElementById("as-of-date").textContent = snap.asOfDate || "Latest";
+                document.getElementById("s-10y2y").textContent = fmtBps(s.spread10y2yBps);
+                document.getElementById("s-10y2y-pct").textContent = `10Y Historical Percentile: ${s.spread10y2yPercentile10Y ?? "--"}th`;
+                document.getElementById("s-10y3m").textContent = fmtBps(s.spread10y3mBps);
+                document.getElementById("s-5s30s").textContent = `5s30s Steepness: ${fmtBps(s.spread5s30sBps)}`;
+
+                document.getElementById("s-fed-gap").textContent = fmtBps(s.fedPolicyGapBps);
+                document.getElementById("s-fed-signal").textContent = s.fedPolicySignal || "--";
+
+                document.getElementById("s-debt-rate").textContent = fmtPct(debt.avgInterestRatePct);
+                document.getElementById("s-debt-gap").textContent = `Refinancing Gap vs 10Y: ${fmtBps(debt.refinancingGapBps)} (${debt.recordDate || "--"})`;
+
+                document.getElementById("s-be10").textContent = fmtPct(s.breakeven10yPct);
+                document.getElementById("s-tips10").textContent = `10Y TIPS: ${fmtPct(s.tips10yPct)} | 5Y BE: ${fmtPct(s.breakeven5yPct)}`;
+
+                document.getElementById("s-hy").textContent = fmtBps(s.hyCreditOasBps);
+                document.getElementById("s-ig").textContent = `Investment Grade OAS: ${fmtBps(s.igCreditOasBps)}`;
+
+                document.getElementById("s-mtg").textContent = fmtPct(s.mortgage30yPct);
+                document.getElementById("s-mtg-spread").textContent = `MBS Spread vs 10Y: ${fmtBps(s.mortgageSpreadBps)}`;
+
+                document.getElementById("s-sofr").textContent = fmtPct(s.sofrPct);
+                document.getElementById("s-effr").textContent = `Effective Fed Funds: ${fmtPct(s.effrPct)}`;
+
+                if (snap.yields && snap.yields["10Y"]) {
+                    document.getElementById("baseYieldPct").value = Number(snap.yields["10Y"]).toFixed(2);
+                }
+
+                renderCurveChart(snap.curve);
+                renderRisk(data.defaultRisk);
+            } catch (err) {
+                document.getElementById("as-of-date").textContent = `Error: ${err.message}`;
+            }
+        }
+
+        async function runRiskSimulation() {
+            const payload = {
+                parValue: Number(document.getElementById("parValue").value),
+                couponPct: Number(document.getElementById("couponPct").value),
+                maturityYears: Number(document.getElementById("maturityYears").value),
+                baseYieldPct: Number(document.getElementById("baseYieldPct").value),
+                shockBps: Number(document.getElementById("shockBps").value),
+            };
+            const data = await apiFetch("/api/macro/risk", "/v1/macro/risk", {
+                method: "POST",
+                body: JSON.stringify(payload),
+            });
+            renderRisk(data.risk);
+        }
+
+        document.getElementById("risk-form").addEventListener("submit", (e) => {
+            e.preventDefault();
+            runRiskSimulation();
+        });
+
+        document.querySelectorAll(".preset-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                document.getElementById("shockBps").value = btn.dataset.shock;
+                runRiskSimulation();
+            });
+        });
+
+        document.getElementById("refresh-btn").addEventListener("click", () => loadDashboard(true));
+
+        loadDashboard(false);
+    </script>
+    </body>
+</html>
