@@ -9,7 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN cobc -x -free cobol/YIELDRPT.CBL -o cobol/yieldrpt
+RUN cobc -x cobol/YIELDRPT.CBL -o cobol/yieldrpt
 
 EXPOSE 10000
 

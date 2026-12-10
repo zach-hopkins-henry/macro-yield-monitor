@@ -16,7 +16,7 @@ def _ensure_cobol_compiled() -> bool:
         return False
     try:
         subprocess.run(
-            ["cobc", "-x", "-free", str(COBOL_SRC), "-o", str(COBOL_BIN)],
+            ["cobc", "-x", str(COBOL_SRC), "-o", str(COBOL_BIN)],
             check=True,
             capture_output=True,
             text=True,
